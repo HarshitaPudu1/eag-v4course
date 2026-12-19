@@ -1,0 +1,65 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { width: 390px; min-height: 420px; margin: 0; }
+  header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line);
+    background: linear-gradient(135deg, rgba(109,74,255,.12), rgba(143,107,255,.04)); }
+  header .brand { font-weight: 700; font-size: 15px; flex: 1; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+  .row label { color: var(--muted); font-size: 12px; }
+  .row input { flex: 1; }
+  .banner { margin: 8px 14px 0; padding: 8px 10px; border-radius: 8px; background: rgba(255,170,0,.12); font-size: 12.5px; }
+  .tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; padding: 8px 10px; cursor: pointer; color: var(--muted); font: 600 13px system-ui; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--acc); border-bottom-color: var(--acc); }
+  .view { padding: 10px 14px; max-height: 330px; overflow: auto; }
+  .empty { color: var(--muted); text-align: center; padding: 30px 10px; line-height: 1.6; }
+  .note { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+  .note .t { font-weight: 600; cursor: pointer; display: flex; gap: 6px; }
+  .note .t span { flex: 1; }
+  .note .meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note .meta a { color: var(--muted); }
+  .note .x { border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .note .x:hover { color: var(--err); }
+  .note .more { margin-top: 6px; font-size: 13px; }
+  .fc { border: 1px dashed var(--acc); border-radius: 12px; padding: 22px 16px; min-height: 150px; text-align: center; cursor: pointer;
+    display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+  .fc .q { font-weight: 600; font-size: 15px; }
+  .fc .a { color: var(--muted); }
+  .fc .hint { font-size: 11px; color: var(--muted); }
+  .fcnav { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  footer { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand">✨ Explain This</span>
+    <button class="b" id="openSettings" title="Settings">⚙ Settings</button>
+  </header>
+  <div id="banner" class="banner" hidden>No API key yet — <a href="#" id="bannerLink">add one in Settings</a> (Gemini is free).</div>
+  <div class="row">
+    <label for="session">Session</label>
+    <input id="session" class="in" placeholder="e.g. Session 2 — Agents" list="sessions">
+    <datalist id="sessions"></datalist>
+  </div>
+  <div class="tabs">
+    <button id="tabNotes" class="on">Notes <span id="nCount"></span></button>
+    <button id="tabCards">Flashcards <span id="cCount"></span></button>
+  </div>
+  <div id="notesView" class="view"></div>
+  <div id="cardsView" class="view" hidden></div>
+  <footer>
+    <button class="b primary" id="exportMd" title="Download this session as Markdown">⬇ Session .md</button>
+    <button class="b" id="exportAnki" title="Tab-separated file you can import into Anki">🃏 Anki</button>
+    <button class="b" id="exportAll" title="All sessions as one Markdown file">⬇ All</button>
+    <span style="flex:1"></span>
+    <button class="b danger" id="clearSession" title="Delete this session's notes">🗑</button>
+  </footer>
+  <script src="config.js"></script>
+  <script src="md.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
