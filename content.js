@@ -3,6 +3,7 @@
   window.__explainThisLoaded = true;
 
   const MD = self.ExplainMD;
+  const Core = self.ExplainCore;
   const LEVELS = self.EXPLAIN_LEVELS;
   const MAX_CHARS = 6000;
 
@@ -73,6 +74,10 @@
   form.ask { flex-shrink: 0; display: flex; gap: 6px; padding: 0 12px 12px; }
   form.ask input { flex: 1; border: 1px solid var(--line); background: var(--soft); color: var(--fg); border-radius: 8px; padding: 7px 10px; font: 13px system-ui, sans-serif; outline: none; }
   form.ask input:focus { border-color: var(--acc); }
+  .cursor { display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: text-bottom; background: var(--acc); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .retry { margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: rgba(180,35,24,.08); color: var(--err); font-size: 12.5px; white-space: pre-wrap; }
+  .meta { margin: 14px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 8px 14px; border-radius: 8px; font: 13px system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
   `;
 
@@ -190,31 +195,123 @@
     await runExplain();
   }
 
+  // Streams a request over a long-lived port. Resolves { ok:true, data } or { ok:false, error, code }.
+  function stream(msg, { onDelta, onRetry }) {
+    return new Promise((resolve) => {
+      let port;
+      try {
+        port = chrome.runtime.connect({ name: 'llm-stream' });
+      } catch (e) {
+        return resolve({ ok: false, error: 'The extension was reloaded — refresh this page and try again.' });
+      }
+      let finished = false;
+      const finish = (res) => {
+        finished = true;
+        resolve(res);
+        port.disconnect();
+      };
+      port.onMessage.addListener((m) => {
+        if (m.t === 'delta') onDelta && onDelta(m);
+        else if (m.t === 'retry') onRetry && onRetry(m.errors);
+        else if (m.t === 'done') finish({ ok: true, data: m });
+        else if (m.t === 'error') finish({ ok: false, error: m.error, code: m.code });
+      });
+      port.onDisconnect.addListener(() => {
+        if (!finished) resolve({ ok: false, error: 'Lost connection to the extension — refresh this page and try again.' });
+      });
+      port.postMessage(msg);
+    });
+  }
+
+  // Repaints at most once per animation frame while chunks arrive.
+  function throttle(fn) {
+    let raf = 0;
+    const run = () => {
+      raf = 0;
+      fn();
+    };
+    const t = () => {
+      if (!raf) raf = requestAnimationFrame(run);
+    };
+    t.cancel = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    return t;
+  }
+
   async function runExplain() {
-    els.body.innerHTML = `<div class="loading"><span class="spin"></span>Thinking${st.level ? ` (${MD.esc(st.level)})` : ''}…</div>`;
+    const cur = st;
+    cur.result = null;
+    cur.partial = null;
+    cur.meta = null;
+    cur.retryErrors = null;
+    els.body.innerHTML = `<div class="loading"><span class="spin"></span>Thinking${cur.level ? ` (${MD.esc(cur.level)})` : ''}…</div>`;
     setBusy(true);
-    const res = await send({ type: 'EXPLAIN', text: st.text, page: st.page, level: st.level });
+    const repaint = throttle(() => {
+      if (st === cur && cur.partial) renderResult();
+    });
+    const res = await stream(
+      { type: 'EXPLAIN', text: cur.text, page: cur.page, level: cur.level },
+      {
+        onDelta: (m) => {
+          const p = Core.partialParse(m.full);
+          if (p && typeof p === 'object') {
+            cur.partial = p;
+            repaint();
+          }
+        },
+        onRetry: (errors) => {
+          cur.retryErrors = errors;
+          cur.partial = null;
+          if (st === cur) {
+            els.body.innerHTML = `<div class="retry">Reply failed schema validation:\n- ${errors.map(MD.esc).join('\n- ')}\nRetrying once…</div><div class="loading"><span class="spin"></span>Thinking…</div>`;
+          }
+        }
+      }
+    );
+    repaint.cancel();
+    if (st !== cur) return;
     setBusy(false);
     if (!res || !res.ok) return showError(res);
-    st.result = res.data.result;
-    st.level = res.data.level;
-    st.followups = [];
-    st.noteId = null;
+    cur.result = res.data.result;
+    cur.level = res.data.level;
+    cur.meta = res.data.meta;
+    cur.partial = null;
+    cur.followups = [];
+    cur.noteId = null;
     renderResult();
     els.body.scrollTop = 0;
   }
 
+  function metaLine(m) {
+    const s = (ms) => (ms / 1000).toFixed(2) + 's';
+    const parts = [m.retried ? '↻ valid after 1 retry' : '✓ valid JSON', m.model, s(m.latencyMs)];
+    if (m.firstTokenMs != null) parts.push(`first token ${s(m.firstTokenMs)}`);
+    if (m.costUSD != null) parts.push('$' + m.costUSD.toFixed(5));
+    return parts.map(MD.esc).join(' · ');
+  }
+
+  // Renders the final result, or the partial JSON while it is still streaming (fields may be missing).
   function renderResult() {
-    const r = st.result;
+    const streaming = !st.result;
+    const r = st.result || st.partial || {};
     els.lvl.textContent = st.level || '';
-    let h = `<h2>${MD.esc(r.title || 'Explanation')}</h2>${MD.render(r.explanation)}`;
-    if (r.analogy) h += `<div class="analogy">💡 ${MD.inlineMd(r.analogy)}</div>`;
-    if (r.key_points && r.key_points.length) h += `<h4>Key points</h4><ul>${r.key_points.map((p) => `<li>${MD.inlineMd(p)}</li>`).join('')}</ul>`;
-    if (r.example && r.example.code) h += `<h4>Example</h4>${MD.codeBlock(r.example.code, r.example.language)}`;
-    if (r.flashcard && r.flashcard.q) h += `<details class="card"><summary>🃏 ${MD.inlineMd(r.flashcard.q)}</summary><div>${MD.inlineMd(r.flashcard.a)}</div></details>`;
-    st.followups.forEach((f) => {
-      h += `<div class="fu"><div class="fu-q">You: ${MD.esc(f.q)}</div>${MD.render(f.a)}</div>`;
-    });
+    let h = '';
+    if (streaming && st.retryErrors) h += `<div class="retry">Retrying after a failed validation…</div>`;
+    h += `<h2>${MD.esc(r.title || 'Explanation')}</h2>`;
+    if (typeof r.explanation === 'string') h += MD.render(r.explanation);
+    if (typeof r.analogy === 'string' && r.analogy) h += `<div class="analogy">💡 ${MD.inlineMd(r.analogy)}</div>`;
+    if (Array.isArray(r.key_points) && r.key_points.length) h += `<h4>Key points</h4><ul>${r.key_points.map((p) => `<li>${MD.inlineMd(String(p))}</li>`).join('')}</ul>`;
+    if (r.example && r.example.code) h += `<h4>Example</h4>${MD.codeBlock(String(r.example.code), String(r.example.language || ''))}`;
+    if (r.flashcard && r.flashcard.q) h += `<details class="card"><summary>🃏 ${MD.inlineMd(String(r.flashcard.q))}</summary><div>${MD.inlineMd(String(r.flashcard.a || ''))}</div></details>`;
+    if (streaming) h += '<span class="cursor"></span>';
+    else {
+      st.followups.forEach((f) => {
+        h += `<div class="fu"><div class="fu-q">You: ${MD.esc(f.q)}</div>${MD.render(f.a)}</div>`;
+      });
+      if (st.meta) h += `<div class="meta">${metaLine(st.meta)}</div>`;
+    }
     els.body.innerHTML = h;
     els.save.textContent = st.noteId ? (st.dirty ? '💾 Update' : '✓ Saved') : '💾 Save';
   }
@@ -240,16 +337,35 @@
     const q = input.value.trim();
     if (!q || !st || !st.result || busy) return;
     input.value = '';
+    const cur = st;
     const pending = document.createElement('div');
     pending.className = 'fu';
-    pending.innerHTML = `<div class="fu-q">You: ${MD.esc(q)}</div><div class="loading"><span class="spin"></span>Thinking…</div>`;
+    pending.innerHTML = `<div class="fu-q">You: ${MD.esc(q)}</div><div class="fu-a"><div class="loading"><span class="spin"></span>Thinking…</div></div>`;
+    els.body.querySelector('.meta')?.remove();
     els.body.appendChild(pending);
     els.body.scrollTop = els.body.scrollHeight;
+    const answerEl = pending.querySelector('.fu-a');
     setBusy(true);
-    const res = await send({ type: 'FOLLOWUP', text: st.text, page: st.page, level: st.level, result: st.result, followups: st.followups, question: q });
+    const repaint = throttle(() => {
+      if (pending.isConnected && pending.dataset.text) {
+        answerEl.innerHTML = MD.render(pending.dataset.text) + '<span class="cursor"></span>';
+        els.body.scrollTop = els.body.scrollHeight;
+      }
+    });
+    const res = await stream(
+      { type: 'FOLLOWUP', text: cur.text, page: cur.page, level: cur.level, result: cur.result, followups: cur.followups, question: q },
+      {
+        onDelta: (m) => {
+          pending.dataset.text = m.full;
+          repaint();
+        }
+      }
+    );
+    repaint.cancel();
+    if (st !== cur) return;
     setBusy(false);
     if (!res || !res.ok) {
-      pending.querySelector('.loading').outerHTML = `<p class="error">${MD.esc((res && res.error) || 'Failed')}</p>`;
+      answerEl.innerHTML = `<p class="error">${MD.esc((res && res.error) || 'Failed')}</p>`;
       return;
     }
     st.followups.push({ q, a: res.data.answer });

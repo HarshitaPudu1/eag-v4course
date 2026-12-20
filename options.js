@@ -6,7 +6,7 @@ const KEY_HELP = {
   anthropic: 'Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a>'
 };
 const MODEL_SUGGESTIONS = {
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+  gemini: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash'],
   openai: ['gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o-mini'],
   anthropic: ['claude-haiku-5-5', 'claude-sonnet-5-5']
 };
@@ -39,6 +39,7 @@ async function load() {
   showProvider(settings.provider);
   $('#level').value = settings.level;
   $('#showBubble').checked = settings.showBubble;
+  $('#simulateInvalid').checked = !!settings.simulateInvalid;
 }
 
 document.querySelectorAll('input[name=provider]').forEach((r) =>
@@ -59,7 +60,8 @@ async function save() {
     apiKeys: settings.apiKeys,
     models: settings.models,
     level: $('#level').value,
-    showBubble: $('#showBubble').checked
+    showBubble: $('#showBubble').checked,
+    simulateInvalid: $('#simulateInvalid').checked
   });
   await chrome.storage.local.set({ settings });
 }
