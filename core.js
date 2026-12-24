@@ -1,6 +1,5 @@
 // Shared core: prompts, JSON schema + validator, streaming LLM clients, validate-and-retry loop.
-// Loaded as a plain script by the service worker (importScripts), the content script, and
-// required from Node by bench/run.js — so it has no chrome.* dependencies.
+// Loaded by the content script for partial rendering and required by the legacy benchmark.
 (function (root) {
   const LEVEL_HINTS = {
     beginner: 'The reader is new to this topic. Use plain words, no unexplained jargon, and a concrete everyday analogy.',

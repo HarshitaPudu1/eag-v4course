@@ -1,4 +1,6 @@
-importScripts('config.js', 'core.js');
+import './config.js';
+import { explainStructured, followupStream as streamFollowup } from './lib/explain.js';
+import { streamChat } from './lib/llm.js';
 
 // ---------- Settings / storage ----------
 async function getSettings() {
@@ -16,24 +18,24 @@ function requireKey(s) {
   return key;
 }
 
-// ---------- LLM (streaming + schema validation live in core.js) ----------
-const C = self.ExplainCore;
-
 // Streams an explanation to the content script over a long-lived port:
 //   {t:'delta', text, full}  raw model text as it arrives
 //   {t:'retry', errors}      first reply failed schema validation; retrying once with the error
 //   {t:'done', result, meta} validated result + metrics
 //   {t:'error', error, code} failure (incl. still-invalid after the retry)
-async function explainStream(port, msg) {
+async function explainStream(port, msg, signal) {
   const s = await getSettings();
   const level = msg.level || s.level;
   const model = (s.models[s.provider] || '').trim();
-  const out = await C.structuredExplain({
-    provider: s.provider, model, key: requireKey(s), text: msg.text, page: msg.page, level,
-    simulateInvalid: !!s.simulateInvalid,
-    onDelta: (text, full, attempt) => port.postMessage({ t: 'delta', text, full, attempt }),
-    onRetry: (errors) => port.postMessage({ t: 'retry', errors })
-  });
+  const out = await explainStructured(
+    { provider: s.provider, model, apiKey: requireKey(s) },
+    { text: msg.text, page: msg.page, level },
+    {
+      signal, simulateInvalid: !!s.simulateInvalid,
+      onDelta: (text, full, attempt) => port.postMessage({ t: 'delta', text, full, attempt }),
+      onRetry: (errors) => port.postMessage({ t: 'retry', errors })
+    }
+  );
   if (!out.ok) {
     const err = new Error('The model did not return valid JSON after one retry:\n- ' + out.errors.join('\n- '));
     err.code = 'INVALID';
@@ -43,26 +45,18 @@ async function explainStream(port, msg) {
     t: 'done',
     result: out.result,
     level,
-    meta: { provider: s.provider, model, retried: out.retried, latencyMs: out.latencyMs, firstTokenMs: out.firstTokenMs, usage: out.usage, costUSD: out.costUSD }
+    meta: { provider: s.provider, model, retried: out.meta.retried, latencyMs: out.meta.totalMs, firstTokenMs: out.meta.ttftMs, usage: out.meta.usage, costUSD: out.meta.cost }
   });
 }
 
-async function followupStream(port, msg) {
+async function followupStream(port, msg, signal) {
   const s = await getSettings();
-  const messages = [
-    { role: 'user', content: C.explainPrompt(msg.text, msg.page, msg.level || s.level) },
-    { role: 'assistant', content: JSON.stringify(msg.result) }
-  ];
-  (msg.followups || []).forEach((f) => {
-    messages.push({ role: 'user', content: f.q }, { role: 'assistant', content: f.a });
-  });
-  messages.push({ role: 'user', content: msg.question });
-  const r = await C.streamLLM({
-    provider: s.provider, model: (s.models[s.provider] || '').trim(), key: requireKey(s),
-    system: C.FOLLOWUP_SYSTEM, messages, wantJson: false,
-    onDelta: (text, full) => port.postMessage({ t: 'delta', text, full })
-  });
-  port.postMessage({ t: 'done', answer: r.text });
+  const r = await streamFollowup(
+    { provider: s.provider, model: (s.models[s.provider] || '').trim(), apiKey: requireKey(s) },
+    { ...msg, level: msg.level || s.level },
+    { signal, onDelta: (text, full) => port.postMessage({ t: 'delta', text, full }) }
+  );
+  port.postMessage({ t: 'done', answer: r.answer });
 }
 
 const STREAM_HANDLERS = { EXPLAIN: explainStream, FOLLOWUP: followupStream };
@@ -70,11 +64,13 @@ const STREAM_HANDLERS = { EXPLAIN: explainStream, FOLLOWUP: followupStream };
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'llm-stream') return;
   let gone = false;
-  port.onDisconnect.addListener(() => (gone = true));
+  const controller = new AbortController();
+  port.onDisconnect.addListener(() => { gone = true; controller.abort(); });
+  const safePort = { postMessage: (msg) => { if (!gone) port.postMessage(msg); } };
   port.onMessage.addListener((msg) => {
     const h = STREAM_HANDLERS[msg && msg.type];
     if (!h) return;
-    h(port, msg).catch((err) => {
+    h(safePort, msg, controller.signal).catch((err) => {
       if (!gone) port.postMessage({ t: 'error', error: err.message || String(err), code: err.code });
     });
   });
@@ -100,9 +96,9 @@ async function saveNote(msg) {
 async function test() {
   const s = await getSettings();
   const model = (s.models[s.provider] || '').trim();
-  const r = await C.streamLLM({
-    provider: s.provider, model, key: requireKey(s), system: 'You are a connectivity test.',
-    messages: [{ role: 'user', content: 'Reply with exactly: OK' }], wantJson: false
+  const r = await streamChat({
+    provider: s.provider, model, apiKey: requireKey(s), system: 'You are a connectivity test.',
+    messages: [{ role: 'user', content: 'Reply with exactly: OK' }]
   });
   return { provider: s.provider, model, reply: r.text.trim().slice(0, 100) };
 }
@@ -112,6 +108,10 @@ const HANDLERS = {
   TEST: test,
   OPEN_OPTIONS: async () => {
     await chrome.runtime.openOptionsPage();
+    return {};
+  },
+  OPEN_EVAL: async () => {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('eval.html') });
     return {};
   }
 };

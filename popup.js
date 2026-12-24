@@ -161,5 +161,6 @@ $('#clearSession').onclick = async () => {
 const openSettings = (e) => { e && e.preventDefault(); chrome.runtime.openOptionsPage(); };
 $('#openSettings').onclick = openSettings;
 $('#bannerLink').onclick = openSettings;
+$('#openEval').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('eval.html') });
 
 load();

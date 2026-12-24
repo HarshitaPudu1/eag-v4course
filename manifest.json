@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Explain This",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Select text on any page and get an LLM explanation, a code example and a flashcard. Save notes per session and export to Markdown or Anki.",
   "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
   "host_permissions": [
@@ -9,7 +9,7 @@
     "https://api.openai.com/*",
     "https://api.anthropic.com/*"
   ],
-  "background": { "service_worker": "background.js" },
+  "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],

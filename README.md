@@ -23,11 +23,13 @@ Ask follow-ups, re-explain Simpler/Deeper, save notes per course session, export
 |---|---|
 | `manifest.json` | MV3 manifest: content script, service worker, popup, options, Alt+E command, context menu |
 | `content.js` | Selection bubble + side panel (Shadow DOM, so page CSS can't break it) |
-| `core.js` | Shared: prompts, JSON Schema + validator, SSE streaming clients, validate-and-retry loop (also used by `bench/`) |
+| `lib/` | Shared streaming clients, JSON Schema validation, retry logic, pricing and evaluation |
+| `core.js` | Partial-stream rendering and the original benchmark implementation |
 | `background.js` | Service worker: streams over a port, saves notes |
 | `md.js` | Safe mini Markdown renderer + Markdown/Anki exporters |
 | `popup.*` | Notes, flashcard review, exports |
 | `options.*` | Provider, API key, model, level, bubble toggle |
+| `eval.html`, `eval.js`, `eval/` | In-extension and Node.js model evaluation |
 
 API keys stay in `chrome.storage.local` and are only sent to the provider you choose.
 Doesn't run on `chrome://` pages, the Chrome Web Store or Chrome's built-in PDF viewer (Chrome blocks extensions there).
@@ -36,19 +38,33 @@ Doesn't run on `chrome://` pages, the Chrome Web Store or Chrome's built-in PDF 
 | Requirement | Implementation |
 |---|---|
 | Gemini Flash **or** Claude Haiku | `gemini-3.5-flash-lite` (default) and `claude-haiku-5-5` (OpenAI kept as a third option) |
-| **Streaming** | `core.js` reads SSE (`streamGenerateContent?alt=sse`, Anthropic `stream:true`); `background.js` relays chunks over a long-lived `chrome.runtime` port; `content.js` repaints the panel as the partial JSON grows (title → explanation → key points → example → flashcard), with a live cursor. Follow-up answers stream too. |
-| **JSON that follows a schema** | `EXPLAIN_SCHEMA` in `core.js` (required keys, no extra keys, 3–5 key points, ≤8-word title, ≤25-line example, flashcard q/a). The schema is embedded in the system prompt; Gemini also gets `responseMimeType: application/json`. |
-| **Validate every reply, retry once with the error** | `structuredExplain()` validates each reply. On failure the UI shows the errors, the model is re-prompted with the exact validation messages, and the second reply is validated again. Still invalid → a visible error (no silent fallback). Options → *Developer: break the first reply* forces the retry path for demos. |
+| **Streaming** | `lib/llm.js` reads SSE; `background.js` relays chunks over a long-lived `chrome.runtime` port; `content.js` repaints the panel as the partial JSON grows. Follow-up answers stream too. |
+| **JSON that follows a schema** | `EXPLAIN_SCHEMA` in `lib/schema.js` validates required keys, 3–5 key points, a ≤8-word title, a ≤25-line example and a flashcard. Gemini and OpenAI also receive provider-compatible schemas. |
+| **Validate every reply, retry once with the error** | `explainStructured()` validates each reply. On failure the UI shows the errors and the model is re-prompted once. Still invalid → a visible error. Options → *Developer: break the first reply* forces the retry path for demos. |
 | Metrics | The panel footer shows valid ✓ / retried, model, total latency, first-token latency and cost. |
-| **Benchmark on two models** | `bench/run.js` runs 10 tasks (`bench/tasks.json`) through the same code path → `bench/results/`. |
+| **Compare two models** | The popup's **📊 Eval** button or `node eval/run.mjs` runs 18 tasks using the extension's streaming and validation code. |
 
-### Run the benchmark
+### Run the v2 evaluation
+
+Open **📊 Eval** in the popup, choose two models and check the prices, then run and export the results as Markdown, CSV or JSON. Alternatively, with Node.js 18+:
+
+```powershell
+$env:GEMINI_API_KEY = 'your-key'
+$env:ANTHROPIC_API_KEY = 'your-key'
+node eval/run.mjs --a gemini:gemini-3.5-flash-lite --b anthropic:claude-haiku-5-5 --limit 5
+```
+
+Omit `--limit` to run all 18 tasks. Use `--tasks` for a custom JSON task set and `--out` to change the output directory. Review provider pricing before running; evaluation makes paid API requests. A task succeeds when the response is valid, mentions an expected keyword, and includes code if requested.
+
+### Run the original benchmark
+
+The original benchmark uses `core.js` and remains available for comparison with the historical results below. Its task set and success criteria differ from the v2 evaluation.
 ```bash
 GEMINI_API_KEY=... ANTHROPIC_API_KEY=... node bench/run.js          # both models, 10 tasks
 node bench/run.js --runs 3                                          # repeat for tighter latency numbers
 node bench/run.js --models gemini:gemini-3.5-flash-lite,anthropic:claude-haiku-5-5
 ```
-Definitions: **Success** = schema-valid after ≤1 retry *and* the answer covers ≥2 of the passage's expected concepts. **Valid JSON (1st try)** = valid before any retry. Latency = request start → validated result (includes the retry if one happened). Cost = reported token usage × `PRICING` in `core.js` (edit if prices change).
+Definitions for the original benchmark: **Success** = schema-valid after ≤1 retry *and* the answer covers ≥2 of the passage's expected concepts. **Valid JSON (1st try)** = valid before any retry. Latency = request start → validated result (includes the retry if one happened). Cost = reported token usage × `PRICING` in `core.js` (edit if prices change).
 
 ### Results (10 tasks × 2 models, `bench/run.js`, Dec 2026)
 
