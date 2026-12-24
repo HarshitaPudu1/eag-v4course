@@ -3,7 +3,6 @@
   window.__explainThisLoaded = true;
 
   const MD = self.ExplainMD;
-  const Core = self.ExplainCore;
   const LEVELS = self.EXPLAIN_LEVELS;
   const MAX_CHARS = 6000;
 
@@ -105,6 +104,7 @@
             <button class="b" data-act="simpler" title="Re-explain at an easier level">🧒 Simpler</button>
             <button class="b" data-act="deeper" title="Re-explain at a deeper level">🧠 Deeper</button>
             <button class="b" data-act="copy" title="Copy as Markdown">📋 Copy</button>
+            <button class="b" data-act="verify" title="Fact-check this explanation against Wikipedia and arXiv (opens the study agent)">🔎 Verify</button>
             <span class="sp"></span>
             <button class="b primary" data-act="save" title="Save to this session's notes">💾 Save</button>
           </div>
@@ -255,7 +255,7 @@
       { type: 'EXPLAIN', text: cur.text, page: cur.page, level: cur.level },
       {
         onDelta: (m) => {
-          const p = Core.partialParse(m.full);
+          const p = m.partial;
           if (p && typeof p === 'object') {
             cur.partial = p;
             repaint();
@@ -408,6 +408,11 @@
     } else if (act === 'copy' && st && st.result) {
       copy(MD.noteToMarkdown(currentNote()));
       flashText(btn, '✓ Copied');
+    } else if (act === 'verify' && st && st.result && !busy) {
+      const r = st.result;
+      const explanation = [r.explanation, ...(r.key_points || []).map((p) => `- ${p}`)].join('\n');
+      const res = await send({ type: 'OPEN_AGENT', task: { passage: st.text, explanation, page: st.page } });
+      if (!res || !res.ok) toast((res && res.error) || 'Could not open the study agent');
     } else if (act === 'save' && st && st.result && !busy) {
       const res = await send({ type: 'SAVE_NOTE', note: currentNote() });
       if (!res || !res.ok) return toast((res && res.error) || 'Save failed');

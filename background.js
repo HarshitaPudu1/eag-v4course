@@ -1,6 +1,5 @@
 import './config.js';
-import { explainStructured, followupStream as streamFollowup } from './lib/explain.js';
-import { streamChat } from './lib/llm.js';
+import { postJSON, postSSE } from './backend.js';
 
 // ---------- Settings / storage ----------
 async function getSettings() {
@@ -8,55 +7,27 @@ async function getSettings() {
   return self.mergeSettings(settings);
 }
 
-function requireKey(s) {
-  const key = (s.apiKeys[s.provider] || '').trim();
-  if (!key) {
-    const err = new Error(`No API key set for ${s.provider}. Open Settings to add one.`);
-    err.code = 'NO_KEY';
-    throw err;
-  }
-  return key;
-}
+// The Python backend owns prompting, validation, retry and pricing. This worker only relays its
+// Server-Sent Events to the content script over a long-lived port:
+//   {t:'delta', text, full, partial}  raw model text and the fields parsed so far
+//   {t:'retry', errors}               first reply failed schema validation; retrying once with the error
+//   {t:'done', result, level, meta}   validated result + metrics (follow-ups: {answer})
+//   {t:'error', error, code}          failure (incl. still-invalid after the retry)
+const modelOf = (s) => ({ provider: s.provider, model: (s.models[s.provider] || '').trim(), apiKey: (s.apiKeys[s.provider] || '').trim() });
 
-// Streams an explanation to the content script over a long-lived port:
-//   {t:'delta', text, full}  raw model text as it arrives
-//   {t:'retry', errors}      first reply failed schema validation; retrying once with the error
-//   {t:'done', result, meta} validated result + metrics
-//   {t:'error', error, code} failure (incl. still-invalid after the retry)
 async function explainStream(port, msg, signal) {
   const s = await getSettings();
-  const level = msg.level || s.level;
-  const model = (s.models[s.provider] || '').trim();
-  const out = await explainStructured(
-    { provider: s.provider, model, apiKey: requireKey(s) },
-    { text: msg.text, page: msg.page, level },
-    {
-      signal, simulateInvalid: !!s.simulateInvalid,
-      onDelta: (text, full, attempt) => port.postMessage({ t: 'delta', text, full, attempt }),
-      onRetry: (errors) => port.postMessage({ t: 'retry', errors })
-    }
-  );
-  if (!out.ok) {
-    const err = new Error('The model did not return valid JSON after one retry:\n- ' + out.errors.join('\n- '));
-    err.code = 'INVALID';
-    throw err;
-  }
-  port.postMessage({
-    t: 'done',
-    result: out.result,
-    level,
-    meta: { provider: s.provider, model, retried: out.meta.retried, latencyMs: out.meta.totalMs, firstTokenMs: out.meta.ttftMs, usage: out.meta.usage, costUSD: out.meta.cost }
-  });
+  await postSSE(s.backendUrl, '/explain', {
+    ...modelOf(s), text: msg.text, page: msg.page, level: msg.level || s.level, simulateInvalid: !!s.simulateInvalid
+  }, signal, (ev) => port.postMessage(ev));
 }
 
 async function followupStream(port, msg, signal) {
   const s = await getSettings();
-  const r = await streamFollowup(
-    { provider: s.provider, model: (s.models[s.provider] || '').trim(), apiKey: requireKey(s) },
-    { ...msg, level: msg.level || s.level },
-    { signal, onDelta: (text, full) => port.postMessage({ t: 'delta', text, full }) }
-  );
-  port.postMessage({ t: 'done', answer: r.answer });
+  await postSSE(s.backendUrl, '/followup', {
+    ...modelOf(s), text: msg.text, page: msg.page, level: msg.level || s.level,
+    result: msg.result, followups: msg.followups || [], question: msg.question
+  }, signal, (ev) => port.postMessage(ev));
 }
 
 const STREAM_HANDLERS = { EXPLAIN: explainStream, FOLLOWUP: followupStream };
@@ -65,12 +36,20 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'llm-stream') return;
   let gone = false;
   const controller = new AbortController();
+  let finished = false;
   port.onDisconnect.addListener(() => { gone = true; controller.abort(); });
-  const safePort = { postMessage: (msg) => { if (!gone) port.postMessage(msg); } };
+  const safePort = {
+    postMessage: (msg) => {
+      if (msg.t === 'done' || msg.t === 'error') finished = true;
+      if (!gone) port.postMessage(msg);
+    }
+  };
   port.onMessage.addListener((msg) => {
     const h = STREAM_HANDLERS[msg && msg.type];
     if (!h) return;
-    h(safePort, msg, controller.signal).catch((err) => {
+    h(safePort, msg, controller.signal).then(() => {
+      if (!finished) safePort.postMessage({ t: 'error', error: 'The backend closed the stream before finishing.' });
+    }, (err) => {
       if (!gone) port.postMessage({ t: 'error', error: err.message || String(err), code: err.code });
     });
   });
@@ -95,12 +74,7 @@ async function saveNote(msg) {
 
 async function test() {
   const s = await getSettings();
-  const model = (s.models[s.provider] || '').trim();
-  const r = await streamChat({
-    provider: s.provider, model, apiKey: requireKey(s), system: 'You are a connectivity test.',
-    messages: [{ role: 'user', content: 'Reply with exactly: OK' }]
-  });
-  return { provider: s.provider, model, reply: r.text.trim().slice(0, 100) };
+  return postJSON(s.backendUrl, '/test', modelOf(s));
 }
 
 const HANDLERS = {
@@ -112,6 +86,12 @@ const HANDLERS = {
   },
   OPEN_EVAL: async () => {
     await chrome.tabs.create({ url: chrome.runtime.getURL('eval.html') });
+    return {};
+  },
+  // Verify button: hand the passage + explanation to the agent page, which starts checking it.
+  OPEN_AGENT: async (msg) => {
+    await chrome.storage.local.set({ agentTask: msg.task });
+    await chrome.tabs.create({ url: chrome.runtime.getURL('agent.html') });
     return {};
   }
 };
@@ -150,7 +130,7 @@ async function trigger(tabId, text) {
     await chrome.tabs.sendMessage(tabId, msg);
   } catch {
     try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ['config.js', 'core.js', 'md.js', 'content.js'] });
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['config.js', 'md.js', 'content.js'] });
       await chrome.tabs.sendMessage(tabId, msg);
     } catch (e) {
       console.warn('Explain This cannot run on this page:', e && e.message);

@@ -48,7 +48,7 @@
       <button class="b" id="toggleKey" type="button">Show</button>
     </div>
     <div class="help" id="keyHelp"></div>
-    <div class="help">Stored only in this browser (<code>chrome.storage.local</code>) and sent only to the provider you pick.</div>
+    <div class="help">Stored only in this browser (<code>chrome.storage.local</code>) and sent to your local Python backend, which forwards it only to the provider you pick.</div>
   </div>
 
   <div class="field">
@@ -70,6 +70,12 @@
   <div class="field">
     <label class="check"><input type="checkbox" id="showBubble"> Show the ✨ Explain bubble when I select text</label>
     <div class="help">Turn off to use only Alt+E or right-click → Explain.</div>
+  </div>
+
+  <div class="field">
+    <label for="backendUrl">Python backend URL</label>
+    <input id="backendUrl" class="in" spellcheck="false">
+    <div class="help">The extension sends requests to a local Python server. Start it with <code>python -m explain_this serve</code>. An API key left blank here falls back to the server's <code>GEMINI_API_KEY</code> / <code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> environment variable.</div>
   </div>
 
   <div class="field">

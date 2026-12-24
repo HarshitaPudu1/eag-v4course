@@ -10,6 +10,7 @@ self.EXPLAIN_DEFAULTS = {
   level: 'intermediate',
   session: 'Session 1',
   showBubble: true,
+  backendUrl: 'http://127.0.0.1:8765', // the Python backend: python -m explain_this serve
   simulateInvalid: false // dev aid: break the first reply to demo the validation retry
 };
 

@@ -5,15 +5,14 @@
   "description": "Select text on any page and get an LLM explanation, a code example and a flashcard. Save notes per session and export to Markdown or Anki.",
   "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
   "host_permissions": [
-    "https://generativelanguage.googleapis.com/*",
-    "https://api.openai.com/*",
-    "https://api.anthropic.com/*"
+    "http://127.0.0.1/*",
+    "http://localhost/*"
   ],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["config.js", "core.js", "md.js", "content.js"],
+      "js": ["config.js", "md.js", "content.js"],
       "run_at": "document_idle"
     }
   ],

@@ -40,6 +40,7 @@ async function load() {
   $('#level').value = settings.level;
   $('#showBubble').checked = settings.showBubble;
   $('#simulateInvalid').checked = !!settings.simulateInvalid;
+  $('#backendUrl').value = settings.backendUrl;
 }
 
 document.querySelectorAll('input[name=provider]').forEach((r) =>
@@ -61,7 +62,8 @@ async function save() {
     models: settings.models,
     level: $('#level').value,
     showBubble: $('#showBubble').checked,
-    simulateInvalid: $('#simulateInvalid').checked
+    simulateInvalid: $('#simulateInvalid').checked,
+    backendUrl: $('#backendUrl').value.trim() || self.EXPLAIN_DEFAULTS.backendUrl
   });
   await chrome.storage.local.set({ settings });
 }

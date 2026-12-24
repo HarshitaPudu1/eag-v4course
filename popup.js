@@ -162,5 +162,6 @@ const openSettings = (e) => { e && e.preventDefault(); chrome.runtime.openOption
 $('#openSettings').onclick = openSettings;
 $('#bannerLink').onclick = openSettings;
 $('#openEval').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('eval.html') });
+$('#openAgent').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('agent.html') });
 
 load();
