@@ -301,3 +301,51 @@ def test_cli_requires_an_api_key(monkeypatch):
     monkeypatch.delenv("EXPLAIN_ENDPOINTS", raising=False)
     with pytest.raises(SystemExit, match="GEMINI_API_KEY"):
         cli.main(["eval", "--a", "gemini:x", "--b", "gemini:y"])
+
+
+def test_busy_provider_is_retried_before_streaming(monkeypatch):
+    from explain_this import llm
+
+    monkeypatch.setattr(llm, "BUSY_BACKOFF", (0, 0))
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) < 3:
+            return httpx.Response(503, json={"error": {"message": "busy"}})
+        return gemini_events("hello")
+
+    out = asyncio.run(llm.stream_chat(provider="gemini", model="m", api_key="k", system="s",
+                                      messages=[{"role": "user", "content": "q"}], client=mock_client(handler)))
+    assert out.text == "hello" and len(calls) == 3
+
+
+def test_busy_provider_gives_up(monkeypatch):
+    from explain_this import llm
+
+    monkeypatch.setattr(llm, "BUSY_BACKOFF", (0,))
+    client = mock_client(lambda r: httpx.Response(503, json={"error": {"message": "busy"}}))
+    with pytest.raises(llm.LLMError, match="busy"):
+        asyncio.run(llm.stream_chat(provider="gemini", model="m", api_key="k", system="s",
+                                    messages=[{"role": "user", "content": "q"}], client=client))
+
+
+def test_empty_reply_is_asked_for_again(monkeypatch):
+    from explain_this import llm
+
+    monkeypatch.setattr(llm, "BUSY_BACKOFF", (0,))
+    replies = [sse({"candidates": [{}]}), gemini_events("hello")]
+    out = asyncio.run(llm.stream_chat(provider="gemini", model="m", api_key="k", system="s",
+                                      messages=[{"role": "user", "content": "q"}],
+                                      client=mock_client(lambda r: replies.pop(0))))
+    assert out.text == "hello" and not replies
+
+
+def test_reply_is_recovered_from_a_malformed_function_call():
+    from explain_this import llm
+
+    event = sse({"candidates": [{"finishReason": "MALFORMED_FUNCTION_CALL",
+                                 "finishMessage": 'Malformed function call: call:{"thought": "t", "final": "ok"}'}]})
+    out = asyncio.run(llm.stream_chat(provider="gemini", model="m", api_key="k", system="s",
+                                      messages=[{"role": "user", "content": "q"}], client=mock_client(lambda r: event)))
+    assert json.loads(out.text) == {"thought": "t", "final": "ok"}

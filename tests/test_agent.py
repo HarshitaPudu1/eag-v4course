@@ -273,3 +273,24 @@ def test_agent_endpoint_validates_input_and_reports_the_step_limit():
         assert c.post("/agent", json={**BODY, "task": "x", "maxSteps": 99}, headers=ORIGIN).status_code == 422
         evs = events(c.post("/agent", json={**BODY, "task": "loop", "maxSteps": 3}, headers=ORIGIN))
     assert evs[-1]["t"] == "error" and evs[-1]["code"] == "MAX_STEPS"
+
+
+def test_keys_reports_presence_only(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-value")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    res = api(lambda r: "").get("/keys")
+    assert res.json() == {"gemini": True, "anthropic": False, "openai": False}
+    assert "secret-value" not in res.text
+
+
+def test_agent_asks_gemini_for_json():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["generationConfig"])
+        return gemini_events(json.dumps({"thought": "done", "final": "ok"}))
+
+    cfg = ModelConfig("gemini", "m", "k", None, None, mock_client(handler))
+    asyncio.run(run_agent(cfg, task="t", tools={}))
+    assert seen[0]["responseMimeType"] == "application/json"

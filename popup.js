@@ -12,8 +12,19 @@ async function load() {
   settings = self.mergeSettings(data.settings);
   notes = data.notes || [];
   $('#session').value = settings.session;
-  $('#banner').hidden = !!(settings.apiKeys[settings.provider] || '').trim();
   render();
+  $('#banner').hidden = await hasKey();
+}
+
+// A key left blank in Settings can still come from the backend's environment.
+async function hasKey() {
+  if ((settings.apiKeys[settings.provider] || '').trim()) return true;
+  try {
+    const res = await fetch(settings.backendUrl.replace(/\/+$/, '') + '/keys');
+    return res.ok && !!(await res.json())[settings.provider];
+  } catch {
+    return false;
+  }
 }
 
 const sessionNotes = () =>

@@ -164,6 +164,11 @@ def create_app(client: Optional[httpx.AsyncClient] = None, endpoints: Optional[M
     async def health() -> Dict[str, bool]:
         return {"ok": True}
 
+    @app.get("/keys")
+    async def keys() -> Dict[str, bool]:
+        """Which providers have a key in the server's environment (presence only, never the value)."""
+        return {p: bool(os.environ.get(name)) for p, name in KEY_ENV.items()}
+
     @app.post("/explain")
     async def explain(req: ExplainRequest) -> StreamingResponse:
         cfg = config(req)

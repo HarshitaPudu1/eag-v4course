@@ -159,7 +159,8 @@ async def run_agent(
     for step in range(1, max_steps + 1):
         await _emit(on_event, {"t": "thinking", "step": step})
         res = await stream_chat(provider=cfg.provider, model=cfg.model, api_key=cfg.api_key, endpoints=cfg.endpoints,
-                                client=cfg.client, system=system, messages=messages, max_tokens=1500)
+                                client=cfg.client, system=system, messages=messages, max_tokens=1500,
+                                json_mode=True)
         usage["input"] += res.usage["input"]
         usage["output"] += res.usage["output"]
         parsed = parse_json(res.text)

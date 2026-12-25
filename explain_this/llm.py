@@ -1,6 +1,8 @@
 """Streaming chat calls for Gemini, Claude and OpenAI."""
+import asyncio
 import inspect
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple, Union
@@ -15,6 +17,10 @@ DEFAULT_ENDPOINTS: Dict[str, str] = {
     "anthropic": "https://api.anthropic.com",
     "openai": "https://api.openai.com",
 }
+
+# Waits before re-sending a request that was turned away as busy or came back empty. Nothing has streamed yet at that point.
+BUSY_STATUSES = {429, 503, 529}
+BUSY_BACKOFF = (1.5, 4.0, 8.0)
 
 Message = Dict[str, str]
 DeltaCallback = Callable[[str, str], Union[None, Awaitable[None]]]
@@ -120,7 +126,14 @@ def _consume_gemini(data: str, usage: Dict[str, int]) -> str:
     if u:
         usage["input"] = u.get("promptTokenCount", 0)
         usage["output"] = u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0)
-    return "".join(p.get("text") or "" for p in parts if not p.get("thought"))
+    text = "".join(p.get("text") or "" for p in parts if not p.get("thought"))
+    # flash-lite sometimes wraps a tool-using prompt's JSON reply in a native call that was never declared. Gemini
+    # rejects it and sends no text, but quotes what the model wrote in finishMessage, so take the JSON from there.
+    if not text and candidates[0].get("finishReason") == "MALFORMED_FUNCTION_CALL":
+        written = re.search(r"call:\s*(\{.*)", candidates[0].get("finishMessage") or "", re.S)
+        if written:
+            text = written.group(1).strip()
+    return text
 
 
 def _consume_anthropic(data: str, usage: Dict[str, int]) -> str:
@@ -161,7 +174,7 @@ _PROVIDERS = {
 async def stream_chat(
     *, provider: str, model: str, api_key: Optional[str], system: str, messages: List[Message],
     schema: Optional[Dict[str, Any]] = None, max_tokens: int = 2000, on_delta: Optional[DeltaCallback] = None,
-    endpoints: Optional[Mapping[str, str]] = None, client: Optional[httpx.AsyncClient] = None,
+    endpoints: Optional[Mapping[str, str]] = None, client: Optional[httpx.AsyncClient] = None, json_mode: bool = False,
 ) -> ChatResult:
     """Streams one chat completion. `on_delta(delta, full_text)` may be sync or async."""
     if provider not in _PROVIDERS:
@@ -170,6 +183,10 @@ async def stream_chat(
         raise LLMError(f"No API key set for {provider}. Open Settings to add one.", code="NO_KEY")
     build, consume = _PROVIDERS[provider]
     path, extra_headers, body = build(model, system, messages, schema, max_tokens)
+    if json_mode and provider == "gemini":
+        # Without this, Gemini may answer a tool-describing prompt with a native function call, which fails as
+        # MALFORMED_FUNCTION_CALL and leaves the reply empty.
+        body["generationConfig"]["responseMimeType"] = "application/json"
     base = ((endpoints or {}).get(provider) or DEFAULT_ENDPOINTS[provider]).rstrip("/")
     headers = {"Content-Type": "application/json", **_auth_headers(provider, api_key), **extra_headers}
 
@@ -180,22 +197,27 @@ async def stream_chat(
     own_client = client is None
     http = client or httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0))
     try:
-        async with http.stream("POST", base + path, headers=headers, json=body) as res:
-            await _fail_if_bad(res)
-            async for _event, data in sse_events(res.aiter_lines()):
-                try:
-                    delta = consume(data, usage)
-                except json.JSONDecodeError:
-                    continue
-                if not delta:
-                    continue
-                if ttft_ms is None:
-                    ttft_ms = (time.perf_counter() - t0) * 1000
-                text += delta
-                if on_delta:
-                    result = on_delta(delta, text)
-                    if inspect.isawaitable(result):
-                        await result
+        for wait in (*BUSY_BACKOFF, None):
+            async with http.stream("POST", base + path, headers=headers, json=body) as res:
+                if not (res.status_code in BUSY_STATUSES and wait is not None):
+                    await _fail_if_bad(res)
+                    async for _event, data in sse_events(res.aiter_lines()):
+                        try:
+                            delta = consume(data, usage)
+                        except json.JSONDecodeError:
+                            continue
+                        if not delta:
+                            continue
+                        if ttft_ms is None:
+                            ttft_ms = (time.perf_counter() - t0) * 1000
+                        text += delta
+                        if on_delta:
+                            result = on_delta(delta, text)
+                            if inspect.isawaitable(result):
+                                await result
+                    if text or wait is None:  # an empty reply is worth asking for again
+                        break
+            await asyncio.sleep(wait)
     except httpx.HTTPError as e:
         raise LLMError(f"Could not reach the {provider} API: {e.__class__.__name__}: {e}") from e
     finally:
