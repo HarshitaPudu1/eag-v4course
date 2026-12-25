@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Explain This — Study agent</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { margin: 0; background: var(--soft); }
+  main { max-width: 860px; margin: 28px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } .sub { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
+  textarea { width: 100%; min-height: 64px; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); cursor: pointer; }
+  #status { font-size: 13px; color: var(--muted); }
+  .ctx blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 13px; max-height: 120px; overflow: auto; white-space: pre-wrap; }
+  .step { border-left: 3px solid var(--acc); }
+  .step h3, .answer h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .thought { margin: 0 0 8px; }
+  .call, .result { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--soft); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+  .result.ok { border-left: 3px solid #16a34a; } .result.bad { border-left: 3px solid var(--err); }
+  .label { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-top: 8px; }
+  .pending { color: var(--muted); font-size: 13px; }
+  .answer { border: 2px solid var(--acc); }
+  .answer ul { margin: 4px 0 0; padding-left: 20px; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .err { color: var(--err); } .warn { color: #b45309; font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; } .row label { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔎 Study agent</h1>
+  <p class="sub">Checks what you are reading against real sources. It calls the model in a loop, searches Wikipedia and arXiv, calculates exactly, and drafts flashcards from what the sources confirm. Every step is shown below. Needs the Python backend (<code>python -m explain_this serve</code>).</p>
+
+  <div class="card ctx" id="ctx" hidden>
+    <div class="row"><b>Checking this passage</b><span style="flex:1"></span><button class="b" id="clearCtx" title="Switch to a free-form question">✕ Clear</button></div>
+    <blockquote id="ctxText"></blockquote>
+  </div>
+
+  <div class="card">
+    <textarea id="task"></textarea>
+    <div class="chips" id="examples"></div>
+    <div class="actions">
+      <button class="b primary" id="run">▶ Run agent</button>
+      <button class="b" id="stop" disabled>■ Stop</button>
+      <span class="row"><label for="steps">Max steps</label><input id="steps" class="in" type="number" min="1" max="12" value="8" style="width:64px"></span>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <div id="chain"></div>
+</main>
+<script src="config.js"></script>
+<script src="md.js"></script>
+<script type="module" src="agent.js"></script>
+</body>
+</html>

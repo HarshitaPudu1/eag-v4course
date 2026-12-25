@@ -1,0 +1,107 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Explain This — Settings</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { margin: 0; background: var(--soft); }
+  main { max-width: 620px; margin: 40px auto; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 28px 32px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .field { margin-bottom: 18px; }
+  .field > label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .field .help { font-size: 12.5px; color: var(--muted); margin-top: 5px; }
+  .in, select { width: 100%; }
+  .keyrow { display: flex; gap: 6px; }
+  .providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .providers label { border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; font-weight: 500; }
+  .providers label small { display: block; color: var(--muted); font-weight: 400; }
+  .providers input { margin-right: 6px; }
+  .providers label:has(input:checked) { border-color: var(--acc); background: rgba(109,74,255,.07); }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-top: 24px; }
+  #status { font-size: 13px; }
+  .ok { color: #16a34a; } .bad { color: var(--err); }
+  .tips { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .tips li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>✨ Explain This</h1>
+  <p class="sub">Select text on any page → get an explanation, example and flashcard.</p>
+
+  <div class="field">
+    <label>LLM provider</label>
+    <div class="providers">
+      <label><input type="radio" name="provider" value="gemini">Gemini<small>free tier available</small></label>
+      <label><input type="radio" name="provider" value="openai">OpenAI<small>paid API key</small></label>
+      <label><input type="radio" name="provider" value="anthropic">Claude<small>paid API key</small></label>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="apiKey">API key</label>
+    <div class="keyrow">
+      <input id="apiKey" class="in" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+      <button class="b" id="toggleKey" type="button">Show</button>
+    </div>
+    <div class="help" id="keyHelp"></div>
+    <div class="help">Stored only in this browser (<code>chrome.storage.local</code>) and sent to your local Python backend, which forwards it only to the provider you pick.</div>
+  </div>
+
+  <div class="field">
+    <label for="model">Model</label>
+    <input id="model" class="in" list="modelList" spellcheck="false">
+    <datalist id="modelList"></datalist>
+    <div class="help">Any model ID your key can use. Pick a fast, cheap one.</div>
+  </div>
+
+  <div class="field">
+    <label for="level">Default explanation level</label>
+    <select id="level">
+      <option value="beginner">Beginner — plain words, analogies</option>
+      <option value="intermediate">Intermediate — practical, for engineers</option>
+      <option value="expert">Expert — dense, trade-offs, production notes</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label class="check"><input type="checkbox" id="showBubble"> Show the ✨ Explain bubble when I select text</label>
+    <div class="help">Turn off to use only Alt+E or right-click → Explain.</div>
+  </div>
+
+  <div class="field">
+    <label for="backendUrl">Python backend URL</label>
+    <input id="backendUrl" class="in" spellcheck="false">
+    <div class="help">The extension sends requests to a local Python server. Start it with <code>python -m explain_this serve</code>. An API key left blank here falls back to the server's <code>GEMINI_API_KEY</code> / <code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> environment variable.</div>
+  </div>
+
+  <div class="field">
+    <label class="check"><input type="checkbox" id="simulateInvalid"> Developer: break the first reply</label>
+    <div class="help">Removes a required key from the first model reply to demo the validate-and-retry path.</div>
+  </div>
+
+  <div class="bar">
+    <button class="b primary" id="save">Save</button>
+    <button class="b" id="test">Save &amp; test connection</button>
+    <span id="status"></span>
+  </div>
+
+  <div class="tips">
+    <b>How to use</b>
+    <ul>
+      <li>Select text → click <b>✨ Explain</b> (or press <b>Alt+E</b>, or right-click → Explain).</li>
+      <li><b>Simpler / Deeper</b> re-explains at another level; ask follow-ups at the bottom.</li>
+      <li><b>💾 Save</b> stores it under the current session (set it in the toolbar popup).</li>
+      <li>Export a session as Markdown or as an Anki deck from the popup.</li>
+      <li>Change the shortcut at <code>chrome://extensions/shortcuts</code>.</li>
+      <li>Compare two models on the baseline task set: <a href="eval.html" target="_blank">open the evaluation page</a>.</li>
+    </ul>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
