@@ -1,0 +1,98 @@
+﻿.venv\Scripts\python.exe : 
+C:\Users\SESA721749\Downloads\explain-this\explain-this\.venv\Lib\site-packages\pytest_asyncio\plugin.py:306: 
+PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+At line:2 char:120
++ ... lyContinue; .venv\Scripts\python.exe -m pytest tests -v -p no:cachepr ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\SESA72...cope" is unset.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio 
+will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope 
+explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", 
+"module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\SESA721749\Downloads\explain-this\explain-this\.venv\Scripts\python.exe
+rootdir: C:\Users\SESA721749\Downloads\explain-this\explain-this
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 73 items
+
+tests/test_agent.py::test_calculate_is_exact PASSED                      [  1%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[1/0-Division by zero] PASSED [  2%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[__import__("os").system("x")-Unsupported syntax] PASSED [  4%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[open('f')-Unknown function] PASSED [  5%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[2**5000-Exponents above 1000] PASSED [  6%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[exp(1000)-too large] PASSED [  8%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[[1, 2]-produced a list] PASSED [  9%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[1 +-Could not parse] PASSED [ 10%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[x + 1-Unsupported syntax] PASSED [ 12%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message['a' * 5-Unsupported syntax] PASSED [ 13%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[[x for x in [1] if x]-Unsupported syntax] PASSED [ 15%]
+tests/test_agent.py::test_calculate_rejects_unsafe_or_invalid_input_with_a_helpful_message[sqrt(-1)-Invalid arguments] PASSED [ 16%]
+tests/test_agent.py::test_wikipedia_search_returns_ordered_articles_with_urls PASSED [ 17%]
+tests/test_agent.py::test_wikipedia_search_explains_empty_and_failed_lookups PASSED [ 19%]
+tests/test_agent.py::test_arxiv_search_parses_papers_and_cleans_the_link PASSED [ 20%]
+tests/test_agent.py::test_every_tool_has_a_name_description_and_schema PASSED [ 21%]
+tests/test_agent.py::test_agent_checks_sources_with_the_full_history_and_collects_sources_and_flashcards PASSED [ 23%]
+tests/test_agent.py::test_sources_are_the_ones_the_answer_cites_not_every_search_hit PASSED [ 24%]
+tests/test_agent.py::test_a_tool_error_goes_back_to_the_model_which_can_recover PASSED [ 26%]
+tests/test_agent.py::test_unknown_tools_bad_arguments_and_call_limits_become_error_results PASSED [ 27%]
+tests/test_agent.py::test_a_crashing_tool_does_not_crash_the_loop PASSED [ 28%]
+tests/test_agent.py::test_invalid_replies_are_retried_then_give_up PASSED [ 30%]
+tests/test_agent.py::test_the_loop_stops_at_the_step_limit PASSED        [ 31%]
+tests/test_agent.py::test_reply_shape_checks PASSED                      [ 32%]
+tests/test_agent.py::test_verify_task_wraps_the_passage_and_the_explanation_as_data_to_check PASSED [ 34%]
+tests/test_agent.py::test_agent_endpoint_verifies_a_passage_and_streams_the_reasoning_chain PASSED [ 35%]
+tests/test_agent.py::test_agent_endpoint_validates_input_and_reports_the_step_limit PASSED [ 36%]
+tests/test_agent.py::test_keys_reports_presence_only PASSED              [ 38%]
+tests/test_agent.py::test_agent_asks_gemini_for_json PASSED              [ 39%]
+tests/test_backend.py::test_gemini_stream_excludes_thoughts_and_counts_thinking_tokens PASSED [ 41%]
+tests/test_backend.py::test_anthropic_stream_reads_usage_from_start_and_delta PASSED [ 42%]
+tests/test_backend.py::test_openai_stream_uses_json_schema_and_stops_at_done PASSED [ 43%]
+tests/test_backend.py::test_provider_errors_carry_status_and_message PASSED [ 45%]
+tests/test_backend.py::test_invalid_first_reply_is_retried_with_the_errors_and_usage_is_summed PASSED [ 46%]
+tests/test_backend.py::test_still_invalid_after_one_retry_is_reported PASSED [ 47%]
+tests/test_backend.py::test_transport_errors_are_retried_without_counting_as_json_retries PASSED [ 49%]
+tests/test_backend.py::test_failed_requests_become_failed_rows PASSED    [ 50%]
+tests/test_backend.py::test_cancelling_an_evaluation_records_no_failed_row PASSED [ 52%]
+tests/test_backend.py::test_explain_streams_partial_fields_then_a_done_event PASSED [ 53%]
+tests/test_backend.py::test_explain_reports_retry_and_final_invalid_errors PASSED [ 54%]
+tests/test_backend.py::test_missing_key_and_provider_failures_are_reported_to_the_extension PASSED [ 56%]
+tests/test_backend.py::test_environment_key_is_used_when_the_request_has_none PASSED [ 57%]
+tests/test_backend.py::test_followup_includes_history_and_streams_the_answer PASSED [ 58%]
+tests/test_backend.py::test_web_pages_and_foreign_hosts_are_rejected PASSED [ 60%]
+tests/test_backend.py::test_eval_endpoint_streams_rows_and_a_live_two_model_table PASSED [ 61%]
+tests/test_backend.py::test_eval_defaults_and_prices_are_served PASSED   [ 63%]
+tests/test_backend.py::test_cli_runs_both_model_slots_and_writes_distinct_results PASSED [ 64%]
+tests/test_backend.py::test_cli_requires_an_api_key PASSED               [ 65%]
+tests/test_backend.py::test_busy_provider_is_retried_before_streaming PASSED [ 67%]
+tests/test_backend.py::test_busy_provider_gives_up PASSED                [ 68%]
+tests/test_backend.py::test_empty_reply_is_asked_for_again PASSED        [ 69%]
+tests/test_backend.py::test_reply_is_recovered_from_a_malformed_function_call PASSED [ 71%]
+tests/test_logic.py::test_validation_enforces_title_and_example_limits PASSED [ 72%]
+tests/test_logic.py::test_validation_reports_type_and_structure_errors PASSED [ 73%]
+tests/test_logic.py::test_provider_schemas_drop_unsupported_keywords PASSED [ 75%]
+tests/test_logic.py::test_cost_of_prices_per_million_tokens PASSED       [ 76%]
+tests/test_logic.py::test_parse_json_tolerates_fences_and_prose PASSED   [ 78%]
+tests/test_logic.py::test_partial_parse_recovers_fields_from_a_truncated_reply PASSED [ 79%]
+tests/test_logic.py::test_grade_requires_valid_json_keyword_and_code PASSED [ 80%]
+tests/test_logic.py::test_grade_supports_the_legacy_keyword_list PASSED  [ 82%]
+tests/test_logic.py::test_summary_and_markdown_compare_two_models PASSED [ 83%]
+tests/test_logic.py::test_markdown_rounds_half_up_like_the_extension_ui PASSED [ 84%]
+tests/test_logic.py::test_csv_escapes_commas_quotes_and_newlines PASSED  [ 86%]
+tests/test_mcp.py::test_every_tool_has_a_name_description_and_schema PASSED [ 87%]
+tests/test_mcp.py::test_notes_file_create_read_update_delete PASSED      [ 89%]
+tests/test_mcp.py::test_read_only_caller_is_refused_and_told_what_to_do PASSED [ 90%]
+tests/test_mcp.py::test_delete_asks_for_approval_and_declining_keeps_the_note PASSED [ 91%]
+tests/test_mcp.py::test_errors_tell_the_model_what_to_do_next PASSED     [ 93%]
+tests/test_mcp.py::test_internet_tools_return_sources_and_explain_failures PASSED [ 94%]
+tests/test_mcp.py::test_dashboard_is_a_prefab_app_written_to_an_html_page PASSED [ 95%]
+tests/test_mcp.py::test_audit_log_records_allowed_and_refused_calls PASSED [ 97%]
+tests/test_mcp.py::test_one_prompt_uses_internet_file_and_ui_with_growing_history PASSED [ 98%]
+tests/test_mcp.py::test_agent_receives_the_permission_error_as_a_tool_result PASSED [100%]
+
+============================= 73 passed in 20.87s =============================

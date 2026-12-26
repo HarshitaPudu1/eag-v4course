@@ -16,6 +16,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+# The MCP server and its agent bridge. FastMCP 4 and Prefab need Python 3.10+.
+mcp = ["fastmcp[apps]>=4.2"]
 
 [project.scripts]
 explain-this = "explain_this.cli:main"

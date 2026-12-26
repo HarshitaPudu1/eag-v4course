@@ -29,8 +29,9 @@ def agent_system(tools: Mapping[str, Tool]) -> str:
     listing = "\n".join(
         f"- {t.name}: {t.description}\n  args JSON Schema: {json.dumps(t.parameters, separators=(',', ':'))}"
         for t in tools.values())
+    maths = ", and do arithmetic with the calculator" if "calculate" in tools else ""
     return f"""You are a careful research assistant that helps a reader learn. Your own memory can be wrong or \
-out of date, so check claims with the tools instead of trusting it, and do arithmetic with the calculator.
+out of date, so check claims with the tools instead of trusting it{maths}.
 
 Tools:
 {listing}
@@ -143,8 +144,11 @@ def _cited_sources(answer: str, sources: Dict[str, str], top: List[str]) -> List
 
 async def run_agent(
     cfg: ModelConfig, *, task: str, tools: Mapping[str, Tool], max_steps: int = 8, on_event: EventHook = None,
+    on_llm: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
-    """Runs the loop. Events (also returned in `steps`): thinking, retry, tool_call, tool_result, final."""
+    """Runs the loop. Events (also returned in `steps`): thinking, retry, tool_call, tool_result, final.
+
+    `on_llm`, if given, gets one record per model call: the full message list sent, the raw reply and the usage."""
     t0 = time.perf_counter()
     system = agent_system(tools)
     messages: List[Dict[str, str]] = [{"role": "user", "content": task}]
@@ -158,9 +162,13 @@ async def run_agent(
 
     for step in range(1, max_steps + 1):
         await _emit(on_event, {"t": "thinking", "step": step})
+        sent = list(messages)
         res = await stream_chat(provider=cfg.provider, model=cfg.model, api_key=cfg.api_key, endpoints=cfg.endpoints,
                                 client=cfg.client, system=system, messages=messages, max_tokens=1500,
                                 json_mode=True)
+        if on_llm:
+            on_llm({"step": step, "model": cfg.model, "system": system if step == 1 else None, "messages": sent,
+                    "reply": res.text, "usage": dict(res.usage)})
         usage["input"] += res.usage["input"]
         usage["output"] += res.usage["output"]
         parsed = parse_json(res.text)

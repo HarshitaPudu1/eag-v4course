@@ -101,6 +101,55 @@ An explanation written from the model's memory can be wrong, out of date, or uns
 
 Tool arguments are validated against each tool's schema before it runs. A failure (no article found, bad expression, service down) goes back to the model as `{"error": "..."}` with a hint such as "try a shorter, more specific term", so it can fix the call or mark the claim unverified. The loop stops after `maxSteps` (default 8). You can also ask the agent a free-form question, e.g. `python -m explain_this agent "Who proposed the Transformer, and when?"`. Add your own tool by appending a `Tool(name, description, schema, function)` in `explain_this/tools.py`.
 
+## MCP server (session 4)
+The study agent now gets its tools from an **MCP server** instead of hard-coded functions. [`explain_this/notes_mcp.py`](explain_this/notes_mcp.py) is a FastMCP server, and [`explain_this/mcp_bridge.py`](explain_this/mcp_bridge.py) turns every MCP tool into the agent's `Tool` objects, so the session 3 loop in `agent.py` is unchanged: the model is still called in a loop and every call carries the full history.
+
+| Tool | Kind | What it does | Who may call it |
+|---|---|---|---|
+| `search_arxiv(query)` | internet | up to 3 papers with authors, year, abstract, URL | anyone |
+| `search_wikipedia(query)` | internet | up to 3 articles with summary and URL | anyone |
+| `create_note(title, content, source_url)` | file **C**reate | appends a note to `data/notes.json` | `editor` |
+| `read_notes(note_id)` | file **R**ead | one note, or all notes when `note_id` is empty | anyone |
+| `update_note(note_id, title, content, source_url)` | file **U**pdate | changes the fields you pass, keeps the rest | `editor` |
+| `delete_note(note_id)` | file **D**elete | removes a note **after you approve it** | `editor` + approval |
+| `show_notes_dashboard()` | **Prefab UI** | builds a dashboard (metrics, searchable table, one card per note), saves it as `data/dashboard.html` and opens it in a browser tab | anyone |
+
+**One prompt that needs all three kinds** (internet + file + Prefab UI):
+```powershell
+python -m explain_this agent --mcp --role editor --model gemini:gemini-3-flash-preview "Find the original paper on the Transformer architecture, save its key details to my notes file, and show me my notes on a dashboard."
+```
+`gemini-3-flash-preview` is used here because `gemini-3.5-flash-lite` (the default) often returned empty replies on this longer tool list.
+The agent calls `search_arxiv`, then `create_note` with the paper's title, summary and link, then `show_notes_dashboard`, which opens the dashboard in your browser.
+
+### Safety
+* **Permission.** The caller's role is set by `--role` when the server starts (`NOTES_ROLE`), never by the model, and defaults to `viewer` (read only). `create_note`, `update_note` and `delete_note` are refused for a viewer with `Permission denied: ... Do not retry. Tell the user ... restart the agent with --role editor`.
+* **Approval.** Even for an editor, `delete_note` returns an MCP *input required* request (a yes/no form). The CLI shows it and waits for you (`--approve ask`, the default; `yes`/`no` answer automatically for scripts). A "no" leaves the note in place.
+* **Errors tell the model what to do next.** Every failure is a `ToolError` such as `No note with id 'n9'. Existing ids: n1, n2. Call read_notes ... then retry`, or `No arXiv paper matched '...'. Use fewer, more specific keywords`.
+* **Audit log.** The server appends one JSON line per tool call (role, arguments, ok or error) to [`logs/mcp-tool-calls.jsonl`](logs/).
+
+Try the refusal and the approval:
+```powershell
+python -m explain_this agent --mcp --role viewer "Save a note titled Test with content hello."      # refused, the model reports it
+python -m explain_this agent --mcp --role editor "Delete note n1."                                  # asks you y/N first
+```
+
+### Run it
+Needs Python 3.10+ (FastMCP 4 and Prefab). The older pieces still run on 3.9.
+```powershell
+py -3.11 -m venv .venv ; .venv\Scripts\activate
+pip install -e ".[mcp,dev]"
+$env:GEMINI_API_KEY = "your-key"      # or put it in your shell profile; never commit it (.env is git-ignored)
+```
+Use the server from another MCP client with `python -m explain_this.notes_mcp` (stdio; set `NOTES_ROLE=editor` to allow changes). Its Prefab tool also returns the app as structured content, so an MCP Apps host such as Claude Desktop renders the dashboard inline.
+
+### Logs and tests
+* **LLM log:** `logs/llm-calls.jsonl` has one record per model call (full message list sent, raw reply, token usage) and one per tool call and result. `logs/mcp-tool-calls.jsonl` is the server-side audit log.
+* **Contract tests (no LLM, no network):** [`tests/test_mcp.py`](tests/test_mcp.py), output saved in [`logs/test-output.txt`](logs/test-output.txt).
+  ```powershell
+  python -m pytest tests/test_mcp.py -v
+  ```
+  They check the tool schemas, the notes file CRUD cycle, the read-only refusal, the approval (approve and decline), helpful errors, the Prefab dashboard, the audit log, and a full agent run with a scripted model that uses an internet, a file and the UI tool with the history growing 1 → 3 → 5 → 7 messages.
+
 ## Demo video script (~2 min)
 1. Open an EAG lesson / arXiv paper → select a jargon-heavy paragraph → ✨ Explain.
 2. Show analogy, code example, flashcard; click **Deeper**.
